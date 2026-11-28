@@ -1,4 +1,4 @@
-# git-pulse — Git Repo Visualizer & Bus Factor Analyzer
+# git-pulse: Git Repo Visualizer & Bus Factor Analyzer
 
 `git-pulse` analyzuje libovolný lokální Git repozitář a ukáže, **kdo kód skutečně vlastní**, **kde je riziko technického dluhu** a **kdy tým pracuje**. Výsledek vypíše barevně do terminálu a uloží jako samostatný interaktivní HTML report.
 
@@ -28,16 +28,16 @@ git-pulse . --rev release/2.0 --top 25 --half-life 180
 |---|---|---|
 | `repo` | `.` | cesta k repozitáři (může být i podsložka) |
 | `--rev` | `HEAD` | analyzovaná větev/revize |
-| `-e, --exclude GLOB` | — | ignorované cesty; shoda s celou cestou, názvem souboru i adresářem (`vendor/`) |
+| `-e, --exclude GLOB` | | ignorované cesty; shoda s celou cestou, názvem souboru i adresářem (`vendor/`) |
 | `--html [PATH]` / `--no-html` | `git-pulse-report.html` | HTML report |
-| `--json PATH` | — | export metrik (`-` = stdout) |
+| `--json PATH` | | export metrik (`-` = stdout) |
 | `--top N` | 15 | počet hotspotů |
 | `--half-life DAYS` | 365 | poločas stárnutí vah vlastnictví |
 | `--ownership lines\|commits` | `lines` | základ vlastnictví: vážené změněné řádky, nebo vážený počet commitů |
 | `--silo-threshold` | 0.90 | podíl jednoho autora, od kterého je soubor „knowledge silo“ |
-| `--no-merge-authors` | — | vypne slučování aliasů autorů |
-| `--no-cache` | — | nečte ani nezapisuje `.git/git-pulse-cache.json` |
-| `-q, --quiet` | — | bez výstupu do terminálu |
+| `--no-merge-authors` | | vypne slučování aliasů autorů |
+| `--no-cache` | | nečte ani nezapisuje `.git/git-pulse-cache.json` |
+| `-q, --quiet` | | bez výstupu do terminálu |
 
 ## Co a jak se počítá
 

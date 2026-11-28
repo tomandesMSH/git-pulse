@@ -51,7 +51,7 @@ def _bus(r: dict) -> Panel:
     lines = [
         Text.assemble(("  BUS FACTOR ", "bold"), (f" {b['value']} ", style), "  ", (label, style.split(" on ")[-1])),
         Text(""),
-        Text(f"{', '.join(b['authors']) or '—'}", style="bold"),
+        Text(f"{', '.join(b['authors']) or 'none'}", style="bold"),
         Text(f"together own {_pct(b['covered_share'])} of the code (> {_pct(b['threshold'])})", style="grey62"),
         Text(""),
         Text.assemble(
