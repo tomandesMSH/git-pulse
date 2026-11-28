@@ -12,7 +12,7 @@
 
 `git-pulse.exe` je celý nástroj v jednom souboru (asi 15 MB). Python k němu nepotřebuješ, jen **Git** ([git-scm.com](https://git-scm.com/downloads)).
 
-1. Sestav ho: ve složce projektu dvakrát klikni na **`build-exe.bat`**. Stáhne PyInstaller, za necelou minutu vytvoří `dist\git-pulse.exe` a potřebuje k tomu Python. Hotový soubor pak můžeš zkopírovat kamkoli, třeba na plochu nebo na jiný počítač.
+1. Na GitHubu otevři **[Releases](https://github.com/tomandesMSH/git-pulse/releases/latest)**, stáhni `git-pulse-<verze>-windows-x64.zip` a rozbal ho kamkoli, třeba na plochu.
 2. **Dvojklik na `git-pulse.exe`** otevře okno spouštěče (popsané níže v bodě A): vybereš repozitář a report se otevře v prohlížeči.
 3. Z terminálu funguje jako běžný příkaz:
 
@@ -26,6 +26,10 @@
 Aby šel `git-pulse` spustit z libovolného terminálu, dej `git-pulse.exe` do složky, která je v `PATH`.
 
 Spuštění trvá asi sekundu, protože se exe při každém startu rozbaluje do dočasné složky. Windows SmartScreen může u nepodepsaného exe ukázat varování *Systém Windows ochránil váš počítač*. Klikni na *Další informace* → *Přesto spustit*.
+
+Exe si můžeš sestavit i sám ze zdrojového kódu: dvojklik na **`build-exe.bat`** ve složce projektu vytvoří `dist\git-pulse.exe`. Potřebuje k tomu Python.
+
+V Releases je i wheel pro Python: `pip install git_pulse-<verze>-py3-none-any.whl` nainstaluje příkazy `git-pulse` a `git-pulse-launcher`.
 
 Jestli nechceš exe, pokračuj kroky níže.
 
