@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>git-pulse</title>
-<script src="https://cdn.tailwindcss.com"></script>
 <style>
+{% include "_utilities.css" %}
   :root {
     color-scheme: dark;
     --page: #0b0b0b; --surface: #191919; --surface-2: #222222;
@@ -146,7 +146,7 @@ function draw() {
     const b = el('button', 'repo',
       el('div', 'min-w-0', el('div', 'font-medium truncate', r.name), el('div', 'path ink-2 truncate', r.path)),
       r.cached ? el('span', 'tag', 'cached') : el('span', ''),
-      el('div', 'text-right text-sm num', el('div', '', `${r.commits.toLocaleString('en-US')} commits`),
+      el('div', 'text-right text-sm num', el('div', '', `${r.commits.toLocaleString('en-US')} ${r.commits === 1 ? 'commit' : 'commits'}`),
         el('div', 'text-xs ink-2', r.last_commit ? `last ${r.last_commit}` : '')));
     b.type = 'button';
     b.addEventListener('click', () => open(r.path, r.name, r.commits, r.cached));

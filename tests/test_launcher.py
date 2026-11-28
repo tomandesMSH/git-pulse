@@ -1,9 +1,15 @@
+import os
+import sys
 import tempfile
 import time
-import tkinter as tk
 import unittest
 from pathlib import Path
 from unittest import mock
+
+try:
+    import tkinter as tk
+except ImportError:  # Python built without Tk (some Linux distros)
+    raise unittest.SkipTest("tkinter not available")
 
 from git_pulse import launcher
 from git_pulse.launcher import Launcher, Settings, generate_report
@@ -46,6 +52,8 @@ class LauncherLogicTests(unittest.TestCase):
         self.assertEqual(s.exclude, launcher.DEFAULT_EXCLUDE)
 
 
+@unittest.skipIf(os.environ.get("CI") and sys.platform != "win32",
+                 "headless CI runners: Tk may abort the process instead of raising")
 class LauncherUiTests(unittest.TestCase):
     """Drives the real Tk window (hidden) without clicking: sets fields, calls the
     button handlers and pumps the event loop until the background job finishes."""

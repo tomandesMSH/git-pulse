@@ -1,0 +1,79 @@
+name: Release
+
+# Push a tag like v0.2.0 (matching git_pulse.__version__) to publish a release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Check tag matches package version
+        shell: python
+        run: |
+          import os, sys
+          sys.path.insert(0, ".")
+          from git_pulse import __version__
+          tag = os.environ["TAG"]
+          if tag != f"v{__version__}":
+              sys.exit(f"Tag {tag} does not match package version v{__version__}. "
+                       "Bump the version in pyproject.toml and git_pulse/__init__.py first.")
+          print(f"Releasing {tag}")
+
+      - name: Install
+        run: python -m pip install -e ".[dev,build]"
+      - name: Test
+        run: python -m pytest -q -rs
+      - name: Build wheel, exe and zip
+        run: python packaging/build.py
+      - name: Smoke-test the exe
+        run: python packaging/smoke_test.py dist/git-pulse.exe
+
+      - name: Write release notes
+        shell: python
+        run: |
+          import os
+          from pathlib import Path
+          v = os.environ["TAG"].removeprefix("v")
+          sums = Path("dist/SHA256SUMS.txt").read_text(encoding="utf-8").strip()
+          Path("notes.md").write_text(f"""## Downloads
+
+          | File | For |
+          |---|---|
+          | `git-pulse-{v}-windows-x64.zip` | Windows, no Python needed. Unzip and double-click `git-pulse.exe`. Requires Git. |
+          | `git_pulse-{v}-py3-none-any.whl` | Any OS with Python 3.11+: `pip install git_pulse-{v}-py3-none-any.whl` |
+
+          The exe is unsigned, so Windows SmartScreen may warn on first run (*More info* → *Run anyway*).
+
+          ### SHA-256
+
+          ```
+          {sums}
+          ```
+          """.replace("\n          ", "\n"), encoding="utf-8")
+
+      - name: Publish GitHub release
+        shell: pwsh
+        run: |
+          $v = $env:TAG.TrimStart('v')
+          $assets = @("dist/git-pulse-$v-windows-x64.zip", "dist/git_pulse-$v-py3-none-any.whl", "dist/SHA256SUMS.txt")
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release $env:TAG exists, updating its assets"
+            gh release upload $env:TAG @assets --clobber
+          } else {
+            gh release create $env:TAG @assets --title "git-pulse $v" --notes-file notes.md --generate-notes --verify-tag
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

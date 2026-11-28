@@ -158,9 +158,17 @@ class RepoTests(unittest.TestCase):
         data = json.loads(js.read_text(encoding="utf-8"))
         self.assertEqual(data["bus_factor"]["value"], 2)
         page = html.read_text(encoding="utf-8")
-        self.assertIn("cdn.tailwindcss.com", page)
-        self.assertIn("chart.umd.min.js", page)
-        self.assertIn('"src/api.py"', page)
+        self.assertIn("src/api.py", page)
+        # self-contained by default: Chart.js and CSS embedded, nothing fetched from the network
+        self.assertIn("Chart.js v4.4.4", page)
+        self.assertNotRegex(page, r'<(script|link)[^>]+(src|href)="https?:')
+
+        cdn_html = out / "report-cdn.html"
+        self.assertEqual(main([str(self.repo), "--html", str(cdn_html), "--cdn", "--quiet"]), 0)
+        cdn_page = cdn_html.read_text(encoding="utf-8")
+        self.assertIn('src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"', cdn_page)
+        self.assertNotIn("Chart.js v4.4.4", cdn_page)
+        self.assertLess(len(cdn_page), len(page) - 150_000)
 
     def test_cache_matches_fresh_and_updates_incrementally(self):
         import subprocess

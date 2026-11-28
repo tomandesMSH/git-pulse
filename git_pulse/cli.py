@@ -36,6 +36,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--html", nargs="?", const=DEFAULT_REPORT, default=DEFAULT_REPORT, metavar="PATH",
                    help="where to write the HTML report")
     p.add_argument("--no-html", action="store_true", help="skip the HTML report")
+    p.add_argument("--cdn", action="store_true",
+                   help="load Chart.js from a CDN instead of embedding it (report ~200 kB smaller, needs internet)")
     p.add_argument("--json", metavar="PATH", help="also dump raw metrics as JSON ('-' for stdout)")
     p.add_argument("--top", type=int, default=15, help="number of hotspots")
     p.add_argument("--half-life", type=float, default=365.0, metavar="DAYS",
@@ -111,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.no_html:
         from .render_html import write_report
-        out = write_report(report, Path(args.html))
+        out = write_report(report, Path(args.html), cdn=args.cdn)
         console.print(f"[bold green]HTML report:[/] {out.resolve()}")
 
     console.print(f"[grey50]Analyzed {report['overview']['commits']:,} commits in {meta['elapsed_s']:.2f}s "

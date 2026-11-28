@@ -28,7 +28,7 @@ git-pulse-launcher = "git_pulse.launcher:main"
 include = ["git_pulse*"]
 
 [tool.setuptools.package-data]
-git_pulse = ["templates/*.html.j2"]
+git_pulse = ["templates/*.j2", "templates/*.css", "static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,6 +1,7 @@
 @echo off
-rem Builds dist\git-pulse.exe: one standalone file, no Python needed to run it
-rem (Git must still be installed on the target machine).
+rem Builds the release artifacts into dist\ (see packaging\build.py):
+rem   git-pulse.exe, git-pulse-<version>-windows-x64.zip, the wheel and SHA256SUMS.txt.
+rem The exe needs no Python to run (Git must still be installed on the target machine).
 setlocal
 cd /d "%~dp0"
 if not exist ".venv\Scripts\python.exe" (
@@ -9,13 +10,4 @@ if not exist ".venv\Scripts\python.exe" (
 )
 echo Installing build dependencies ...
 ".venv\Scripts\python.exe" -m pip install -q -e ".[build]" || (pause & exit /b 1)
-echo Building dist\git-pulse.exe ...
-".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --onefile --console ^
-    --name git-pulse ^
-    --paths "%~dp0." ^
-    --add-data "%~dp0git_pulse\templates;git_pulse\templates" ^
-    --collect-submodules git_pulse ^
-    --distpath "%~dp0dist" --workpath "%~dp0build" --specpath "%~dp0build" ^
-    "%~dp0packaging\git_pulse_exe.py" || (pause & exit /b 1)
-echo.
-echo Done: %~dp0dist\git-pulse.exe
+".venv\Scripts\python.exe" packaging\build.py || (pause & exit /b 1)

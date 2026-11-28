@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>git-pulse · {{ meta.repo }}</title>
-<script src="https://cdn.tailwindcss.com"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-<style>
+{% if cdn %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+{% else %}<script>{{ chart_js }}</script>
+{% endif %}<style>
+{% include "_utilities.css" %}
   :root {
     color-scheme: dark;
     --page: #0b0b0b; --surface: #191919; --surface-2: #222222;
