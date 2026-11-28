@@ -5,14 +5,16 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from jinja2 import Environment, PackageLoader, select_autoescape
+from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 MAX_SILO_ROWS = 2000  # keep huge repos' reports snappy
 
 
 @lru_cache(maxsize=1)
 def env() -> Environment:
-    return Environment(loader=PackageLoader("git_pulse", "templates"), autoescape=select_autoescape(["html", "j2"]))
+    # FileSystemLoader next to this module works both installed and inside the PyInstaller exe
+    templates = Path(__file__).resolve().parent / "templates"
+    return Environment(loader=FileSystemLoader(templates), autoescape=select_autoescape(["html", "j2"]))
 
 
 def render_report(report: dict, served: bool = False) -> str:

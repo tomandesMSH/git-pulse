@@ -27,7 +27,7 @@ from urllib.parse import parse_qs, urlsplit
 from . import __version__
 from .analysis import Options
 from .cache import CACHE_NAME
-from .gitlog import GitError
+from .gitlog import NO_WINDOW, GitError
 from .pipeline import EmptyHistory, RunConfig, run
 from .render_html import env, render_report
 
@@ -71,7 +71,8 @@ def discover_repos(roots: list[Path], depth: int = SCAN_DEPTH) -> list[Path]:
 
 def _git_out(repo: Path, *args: str) -> str | None:
     try:
-        p = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, timeout=10)
+        p = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, timeout=10,
+                           stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return p.stdout.decode("utf-8", "replace").strip() if p.returncode == 0 else None

@@ -19,6 +19,9 @@ US = "\x1f"  # unit separator: between header fields
 # %aN/%aE honour .mailmap; %at = unix timestamp; %ai ends with the author's UTC offset
 LOG_FORMAT = f"{RS}%H{US}%aN{US}%aE{US}%at{US}%ai"
 
+# Windows: never open a console window for git (matters when running console-less)
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
 _BRACE_RENAME = re.compile(r"^(.*)\{(.*) => (.*)\}(.*)$")
 
 
@@ -108,7 +111,8 @@ class Excluder:
 def _run_git(repo: Path, *args: str) -> str:
     cmd = ["git", "-C", str(repo), "-c", "core.quotepath=false", *args]
     try:
-        proc = subprocess.run(cmd, capture_output=True, check=False)
+        proc = subprocess.run(cmd, capture_output=True, check=False, stdin=subprocess.DEVNULL,
+                              creationflags=NO_WINDOW)
     except FileNotFoundError as exc:  # git not installed
         raise GitError("git executable not found on PATH") from exc
     if proc.returncode != 0:

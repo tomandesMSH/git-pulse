@@ -8,6 +8,27 @@
 
 ## Tutoriál: jak to spustit
 
+### Nejrychlejší cesta: jeden soubor `git-pulse.exe`
+
+`git-pulse.exe` je celý nástroj v jednom souboru (asi 15 MB). Python k němu nepotřebuješ, jen **Git** ([git-scm.com](https://git-scm.com/downloads)).
+
+1. Sestav ho: ve složce projektu dvakrát klikni na **`build-exe.bat`**. Stáhne PyInstaller, za necelou minutu vytvoří `dist\git-pulse.exe` a potřebuje k tomu Python. Hotový soubor pak můžeš zkopírovat kamkoli, třeba na plochu nebo na jiný počítač.
+2. **Dvojklik na `git-pulse.exe`** otevře okno spouštěče (popsané níže v bodě A): vybereš repozitář a report se otevře v prohlížeči.
+3. Z terminálu funguje jako běžný příkaz:
+
+```powershell
+.\git-pulse.exe C:\cesta\k\repozitari     # souhrn v terminálu + git-pulse-report.html
+.\git-pulse.exe serve C:\Users\ja\repos   # webové GUI nad složkou s repozitáři
+.\git-pulse.exe launcher                  # okno spouštěče
+.\git-pulse.exe --help
+```
+
+Aby šel `git-pulse` spustit z libovolného terminálu, dej `git-pulse.exe` do složky, která je v `PATH`.
+
+Spuštění trvá asi sekundu, protože se exe při každém startu rozbaluje do dočasné složky. Windows SmartScreen může u nepodepsaného exe ukázat varování *Systém Windows ochránil váš počítač*. Klikni na *Další informace* → *Přesto spustit*.
+
+Jestli nechceš exe, pokračuj kroky níže.
+
 ### 1. Co potřebuješ
 
 - **Python 3.11 nebo novější.** Stáhneš ho z [python.org](https://www.python.org/downloads/). Při instalaci na Windows zaškrtni **„Add python.exe to PATH“**.
@@ -203,7 +224,10 @@ git_pulse/
   pipeline.py        # repo → report (sdílí CLI i GUI)
   server.py          # git-pulse serve (webové GUI)
   launcher.py        # desktopový launcher (Tkinter)
+  entry.py           # vstup pro git-pulse.exe (dvojklik = launcher, jinak CLI)
   templates/         # report, GUI a chybová stránka
   cli.py, __main__.py
 tests/
+packaging/git_pulse_exe.py   # vstupní skript pro PyInstaller
+build-exe.bat                # sestaví dist\git-pulse.exe
 ```

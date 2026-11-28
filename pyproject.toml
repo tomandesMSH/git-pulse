@@ -16,6 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+build = ["pyinstaller>=6.9"]
 
 [project.scripts]
 git-pulse = "git_pulse.cli:main"

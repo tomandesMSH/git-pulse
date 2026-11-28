@@ -2,6 +2,7 @@
 
   git-pulse <repo> [options]     analyze one repo (terminal + HTML report)
   git-pulse serve [options]      local web UI: pick a repo, see its report
+  git-pulse launcher             small desktop window: pick a repo folder, get its report
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="git-pulse",
         description="Git Repo Visualizer & Bus Factor Analyzer. "
-                    "Run `git-pulse serve` for the web UI.",
+                    "Run `git-pulse serve` for the web UI or `git-pulse launcher` for the desktop window.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     p.add_argument("repo", nargs="?", default=".", help="path to a local git repository")
@@ -75,6 +76,9 @@ def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] == "serve" and not Path("serve").is_dir():
         return serve_main(argv[1:])
+    if argv and argv[0] == "launcher" and not Path("launcher").is_dir():
+        from .launcher import main as launcher_main
+        return launcher_main()
 
     args = build_parser().parse_args(argv)
     console = Console(stderr=args.json == "-")
