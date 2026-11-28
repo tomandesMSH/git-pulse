@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>git-pulse · {{ meta.repo }}</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --surface-2: #222222;
+    --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --axis: #474747;
+    --border: rgba(255,255,255,0.10);
+    --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
+  }
+  body { background: var(--page); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+  .ink-2 { color: var(--ink-2); }
+  .num { font-variant-numeric: tabular-nums; }
+  table.data th { color: var(--ink-2); font-weight: 500; font-size: 12px; text-align: left; padding: 8px 10px;
+                  border-bottom: 1px solid var(--axis); cursor: pointer; user-select: none; white-space: nowrap; }
+  table.data th[data-sort]::after { content: " ↕"; opacity: .35; }
+  table.data th.asc::after { content: " ↑"; opacity: 1; }
+  table.data th.desc::after { content: " ↓"; opacity: 1; }
+  table.data td { padding: 7px 10px; border-bottom: 1px solid var(--grid); font-size: 13px; vertical-align: middle; }
+  table.data tbody tr:hover { background: var(--surface-2); }
+  .path { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12.5px; word-break: break-all; }
+  .search { background: var(--page); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px;
+            font-size: 13px; color: var(--ink); outline: none; width: 260px; }
+  .search:focus { border-color: #338ced; }
+  select.search { width: auto; }
+  .heat { display: grid; grid-template-columns: 40px repeat(24, minmax(0, 1fr)); gap: 3px; }
+  .heat .cell { aspect-ratio: 1 / 1; border-radius: 4px; background: var(--surface-2); transition: outline-color .1s; outline: 2px solid transparent; }
+  .heat .cell:hover { outline-color: var(--ink); }
+  .heat .lbl { font-size: 11px; color: var(--ink-2); display: flex; align-items: center; }
+  .heat .hlbl { font-size: 10px; color: var(--ink-2); text-align: center; }
+  #tip { position: fixed; pointer-events: none; background: #0b0b0b; border: 1px solid var(--border);
+         border-radius: 8px; padding: 6px 10px; font-size: 12px; display: none; z-index: 50; white-space: nowrap; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 2px 10px; font-size: 12px;
+          border: 1px solid var(--border); }
+  .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+  .meter { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; min-width: 60px; }
+  .meter > span { display: block; height: 100%; border-radius: 3px; }
+</style>
+</head>
+<body class="min-h-screen">
+<div id="tip"></div>
+<main class="max-w-7xl mx-auto px-5 py-8 space-y-6">
+
+  <header class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <div class="text-sm ink-2">git-pulse report</div>
+      <h1 class="text-3xl font-semibold tracking-tight">{{ meta.repo }}</h1>
+      <div class="text-sm ink-2 mt-1">
+        <span class="path">{{ meta.rev }}</span> · {{ o.first_commit }} → {{ o.last_commit }}
+        {% if meta.exclude %} · excluding <span class="path">{{ meta.exclude | join(", ") }}</span>{% endif %}
+      </div>
+    </div>
+    <div class="text-xs ink-2 text-right">Generated {{ meta.generated_at }}<br>analyzed in {{ meta.elapsed_s }} s</div>
+  </header>
+
+  <!-- KPI row -->
+  <section class="grid grid-cols-2 md:grid-cols-5 gap-4" id="kpis"></section>
+
+  <!-- ownership -->
+  <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <div class="card p-5">
+      <h2 class="font-semibold">Bus factor</h2>
+      <p class="text-xs ink-2 mt-0.5">Fewest authors who together own &gt; {{ (data.bus_factor.threshold * 100) | round | int }}% of the code at HEAD</p>
+      <div class="relative mt-3" style="height:170px">
+        <canvas id="gauge"></canvas>
+        <div class="absolute inset-x-0 bottom-2 text-center">
+          <div class="text-5xl font-semibold" id="bf-value"></div>
+          <div class="text-sm mt-1" id="bf-label"></div>
+        </div>
+      </div>
+      <div class="text-sm mt-4 space-y-1" id="bf-authors"></div>
+    </div>
+    <div class="card p-5">
+      <h2 class="font-semibold">Code ownership</h2>
+      <p class="text-xs ink-2 mt-0.5">Share of lines at HEAD, recency-weighted (half-life {{ data.options.half_life_days | int }} days)</p>
+      <div class="relative mt-3" style="height:200px"><canvas id="ownership"></canvas></div>
+      <div class="mt-4 grid grid-cols-1 gap-1 text-sm" id="own-legend"></div>
+    </div>
+    <div class="card p-5">
+      <h2 class="font-semibold">Commits by author</h2>
+      <p class="text-xs ink-2 mt-0.5">Non-merge commits, top 10</p>
+      <div class="relative mt-3" style="height:320px"><canvas id="commits"></canvas></div>
+    </div>
+  </section>
+
+  <!-- heatmap -->
+  <section class="card p-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="font-semibold">When commits happen</h2>
+        <p class="text-xs ink-2 mt-0.5">Day × hour in each author's local time zone. Hover a cell for counts.</p>
+      </div>
+      <select id="heat-author" class="search"><option value="">All authors</option></select>
+    </div>
+    <div class="flex flex-wrap gap-2 mt-4" id="insights"></div>
+    <div class="heat mt-4" id="heat"></div>
+    <div class="flex items-center gap-2 mt-3 text-xs ink-2 justify-end">
+      <span>fewer</span><span class="flex gap-[3px]" id="heat-legend"></span><span>more</span>
+    </div>
+  </section>
+
+  <section class="card p-5">
+    <h2 class="font-semibold">Commits per month</h2>
+    <div class="relative mt-3" style="height:200px"><canvas id="timeline"></canvas></div>
+  </section>
+
+  <!-- hotspots -->
+  <section class="card p-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="font-semibold">Code hotspots</h2>
+        <p class="text-xs ink-2 mt-0.5">Score = commits × ln(1 + churn). Frequently and heavily changed files carry the most technical-debt risk.</p>
+      </div>
+      <input class="search" id="hot-q" placeholder="Filter files or owners…">
+    </div>
+    <div class="overflow-x-auto mt-3">
+      <table class="data w-full" id="hot-table">
+        <thead><tr>
+          <th data-sort="rank" data-type="num">#</th><th data-sort="path">File</th>
+          <th data-sort="score" data-type="num">Score</th><th data-sort="commits" data-type="num">Commits</th>
+          <th data-sort="churn" data-type="num">Churn</th><th data-sort="lines" data-type="num">Lines</th>
+          <th data-sort="authors" data-type="num">Authors</th><th data-sort="owner">Top owner</th>
+          <th data-sort="last_change">Last change</th>
+        </tr></thead><tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- silos -->
+  <section class="card p-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="font-semibold">Knowledge silos <span class="ink-2 font-normal" id="silo-count"></span></h2>
+        <p class="text-xs ink-2 mt-0.5">Files where one author owns more than {{ (data.bus_factor.silo_threshold * 100) | round | int }}%.
+          {% if data.silos_truncated %}Showing the largest {{ data.silos | length }}.{% endif %}</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <label class="text-sm ink-2 flex items-center gap-2"><input type="checkbox" id="silo-inactive"> owner inactive only</label>
+        <input class="search" id="silo-q" placeholder="Filter files or owners…">
+      </div>
+    </div>
+    <div class="overflow-x-auto mt-3" style="max-height:560px; overflow-y:auto">
+      <table class="data w-full" id="silo-table">
+        <thead><tr>
+          <th data-sort="path">File</th><th data-sort="lines" data-type="num">Lines</th>
+          <th data-sort="owner">Owner</th><th data-sort="owner_share" data-type="num">Share</th>
+          <th data-sort="commits" data-type="num">Commits</th><th data-sort="owner_active" data-type="num">Status</th>
+          <th data-sort="last_change">Last change</th>
+        </tr></thead><tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- authors -->
+  <section class="card p-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h2 class="font-semibold">Authors</h2>
+      <input class="search" id="auth-q" placeholder="Filter authors…">
+    </div>
+    <div class="overflow-x-auto mt-3" style="max-height:560px; overflow-y:auto">
+      <table class="data w-full" id="auth-table">
+        <thead><tr>
+          <th data-sort="name">Author</th><th data-sort="ownership" data-type="num">Ownership</th>
+          <th data-sort="commits" data-type="num">Commits</th><th data-sort="added" data-type="num">Added</th>
+          <th data-sort="deleted" data-type="num">Deleted</th><th data-sort="night_commits" data-type="num">Night</th>
+          <th data-sort="weekend_commits" data-type="num">Weekend</th><th data-sort="first_commit">First</th>
+          <th data-sort="last_commit">Last</th>
+        </tr></thead><tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer class="text-xs ink-2 text-center pb-6">
+    git-pulse {{ meta.version }} · ownership mode: {{ data.options.ownership_mode }} · merge commits and binary files ignored
+  </footer>
+</main>
+
+<script id="report-data" type="application/json">{{ data | tojson }}</script>
+<script>
+(() => {
+const D = JSON.parse(document.getElementById('report-data').textContent);
+const SERIES = ['#338ced','#e76624','#00a888','#d28e05','#e24d8b','#0aac23','#9887ef'];
+const OTHER = '#5a5a5a', REST = '#383838';
+const RAMP = ['#0e3d7e','#1757ac','#2370cd','#338ced','#6aabf1','#9dc8f7','#cce3fd'];
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const pct = x => (x * 100).toFixed(1) + '%';
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v; else e.setAttribute(k, v);
+  }
+  for (const k of kids) e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return e;
+};
+
+// colour follows the author (ownership rank order), never the chart's own ordering
+const colorOf = {};
+D.authors.forEach((a, i) => colorOf[a.name] = i < SERIES.length ? SERIES[i] : OTHER);
+const swatch = name => el('span', {class: 'dot', style: `background:${colorOf[name] || OTHER}`});
+
+Chart.defaults.color = css('--ink-2');
+Chart.defaults.borderColor = css('--grid');
+Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+Chart.defaults.plugins.tooltip.backgroundColor = '#0b0b0b';
+Chart.defaults.plugins.tooltip.borderColor = 'rgba(255,255,255,0.10)';
+Chart.defaults.plugins.tooltip.borderWidth = 1;
+Chart.defaults.plugins.tooltip.padding = 10;
+
+// ---- status ----
+const bf = D.bus_factor.value;
+const status = bf <= 1 ? ['Critical', '--critical', '✖'] : bf === 2 ? ['High risk', '--serious', '▲']
+             : bf <= 4 ? ['Moderate', '--warning', '●'] : ['Healthy', '--good', '✔'];
+
+// ---- KPIs ----
+const o = D.overview;
+const years = o.age_days / 365.25;
+const kpis = [
+  ['Commits', fmt(o.commits), 'merges excluded'],
+  ['Authors', fmt(o.authors), `${o.active_authors} active in the last 180 days of history`],
+  ['Repository age', years >= 1 ? years.toFixed(1) + ' y' : fmt(o.age_days) + ' d', `${o.first_commit} → ${o.last_commit}`],
+  ['Churn', fmt(o.churn), `+${fmt(o.added)} / −${fmt(o.deleted)} lines`],
+];
+const kp = document.getElementById('kpis');
+for (const [t, v, s] of kpis) kp.append(el('div', {class: 'card p-4'},
+  el('div', {class: 'text-xs ink-2'}, t), el('div', {class: 'text-2xl font-semibold mt-1'}, v), el('div', {class: 'text-xs ink-2 mt-1'}, s)));
+kp.append(el('div', {class: 'card p-4', style: `border-color:${css(status[1])}`},
+  el('div', {class: 'text-xs ink-2'}, 'Bus factor'),
+  el('div', {class: 'text-2xl font-semibold mt-1'}, String(bf)),
+  el('div', {class: 'text-xs mt-1', style: `color:${css(status[1])}`}, `${status[2]} ${status[0]} · ${D.bus_factor.silo_count} silos`)));
+
+// ---- gauge ----
+document.getElementById('bf-value').textContent = bf;
+const lab = document.getElementById('bf-label');
+lab.textContent = `${status[2]} ${status[0]}`; lab.style.color = css(status[1]);
+const byName = Object.fromEntries(D.authors.map(a => [a.name, a]));
+const gAuthors = D.bus_factor.authors;
+new Chart(document.getElementById('gauge'), {
+  type: 'doughnut',
+  data: {
+    labels: [...gAuthors, 'Everyone else'],
+    datasets: [{
+      data: [...gAuthors.map(n => byName[n].ownership), Math.max(0, 1 - D.bus_factor.covered_share)],
+      backgroundColor: [...gAuthors.map(n => colorOf[n]), REST],
+      borderColor: css('--surface'), borderWidth: 2, borderRadius: 4,
+    }]
+  },
+  options: {
+    rotation: -90, circumference: 180, cutout: '78%', maintainAspectRatio: false,
+    plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => ` ${c.label}: ${pct(c.raw)}`}}},
+  }
+});
+const bfa = document.getElementById('bf-authors');
+bfa.append(el('div', {class: 'ink-2 text-xs'}, gAuthors.length === 1 ? `This one person owns ${pct(D.bus_factor.covered_share)}:` : `These ${gAuthors.length} people together own ${pct(D.bus_factor.covered_share)}:`));
+for (const n of gAuthors) bfa.append(el('div', {class: 'flex items-center gap-2'}, swatch(n), el('span', {}, n),
+  el('span', {class: 'ml-auto num ink-2'}, pct(byName[n].ownership))));
+
+// ---- ownership doughnut (top 7 + other) ----
+const top = D.authors.slice(0, SERIES.length).filter(a => a.ownership > 0);
+const otherShare = D.authors.slice(top.length).reduce((s, a) => s + a.ownership, 0);
+const ownLabels = top.map(a => a.name), ownVals = top.map(a => a.ownership), ownColors = top.map(a => colorOf[a.name]);
+if (otherShare > 0.0005) { ownLabels.push('Other'); ownVals.push(otherShare); ownColors.push(OTHER); }
+new Chart(document.getElementById('ownership'), {
+  type: 'doughnut',
+  data: {labels: ownLabels, datasets: [{data: ownVals, backgroundColor: ownColors, borderColor: css('--surface'), borderWidth: 2}]},
+  options: {cutout: '62%', maintainAspectRatio: false,
+    plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => ` ${c.label}: ${pct(c.raw)}`}}}}
+});
+const leg = document.getElementById('own-legend');
+ownLabels.forEach((n, i) => leg.append(el('div', {class: 'flex items-center gap-2'},
+  el('span', {class: 'dot', style: `background:${ownColors[i]}`}), el('span', {class: 'truncate'}, n),
+  el('span', {class: 'ml-auto num ink-2'}, pct(ownVals[i])))));
+
+// ---- commits by author ----
+const byCommits = [...D.authors].sort((a, b) => b.commits - a.commits).slice(0, 10);
+new Chart(document.getElementById('commits'), {
+  type: 'bar',
+  data: {labels: byCommits.map(a => a.name), datasets: [{data: byCommits.map(a => a.commits),
+    backgroundColor: byCommits.map(a => colorOf[a.name]), borderRadius: 4, borderSkipped: 'start', maxBarThickness: 18}]},
+  options: {indexAxis: 'y', maintainAspectRatio: false,
+    scales: {x: {grid: {color: css('--grid')}, border: {color: css('--axis')}, ticks: {precision: 0}},
+             y: {grid: {display: false}, border: {color: css('--axis')}}},
+    plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => ` ${fmt(c.raw)} commits`}}}}
+});
+
+// ---- heatmap ----
+const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+const heatEl = document.getElementById('heat'), tip = document.getElementById('tip');
+const sel = document.getElementById('heat-author');
+for (const n of Object.keys(D.activity.heatmap_by_author)) sel.append(el('option', {value: n}, n));
+const shade = (v, max) => v === 0 ? css('--surface-2') : RAMP[Math.min(RAMP.length - 1, Math.floor(Math.sqrt(v / max) * (RAMP.length - 0.001)))];
+document.getElementById('heat-legend').append(el('span', {class: 'dot', style: `background:${css('--surface-2')};width:14px;height:14px`}),
+  ...RAMP.map(c => el('span', {class: 'dot', style: `background:${c};width:14px;height:14px`})));
+
+function drawHeat(grid) {
+  heatEl.replaceChildren(el('div'));
+  for (let h = 0; h < 24; h++) heatEl.append(el('div', {class: 'hlbl'}, h % 3 === 0 ? String(h).padStart(2, '0') : ''));
+  const max = Math.max(1, ...grid.flat());
+  const total = grid.flat().reduce((a, b) => a + b, 0) || 1;
+  grid.forEach((row, d) => {
+    heatEl.append(el('div', {class: 'lbl'}, D.activity.weekdays[d]));
+    row.forEach((v, h) => {
+      const c = el('div', {class: 'cell', style: `background:${shade(v, max)}`});
+      c.addEventListener('mousemove', e => {
+        tip.replaceChildren(el('b', {}, `${DAYS[d]} ${String(h).padStart(2,'0')}:00–${String(h).padStart(2,'0')}:59`),
+          el('br'), `${fmt(v)} commits · ${pct(v / total)}`);
+        tip.style.display = 'block';
+        tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px';
+        tip.style.top = (e.clientY + 14) + 'px';
+      });
+      c.addEventListener('mouseleave', () => tip.style.display = 'none');
+      heatEl.append(c);
+    });
+  });
+}
+function drawInsights(grid) {
+  const hours = Array.from({length: 24}, (_, h) => grid.reduce((s, r) => s + r[h], 0));
+  const days = grid.map(r => r.reduce((a, b) => a + b, 0));
+  const total = days.reduce((a, b) => a + b, 0) || 1;
+  const ph = hours.indexOf(Math.max(...hours)), pd = days.indexOf(Math.max(...days));
+  const night = [22,23,0,1,2,3,4,5].reduce((s, h) => s + hours[h], 0);
+  const wknd = days[5] + days[6];
+  const box = document.getElementById('insights');
+  box.replaceChildren(...[
+    ['Most productive hour', `${String(ph).padStart(2,'0')}:00–${String(ph).padStart(2,'0')}:59`],
+    ['Busiest day', DAYS[pd]],
+    ['Night code (22–06)', `${pct(night / total)} · ${fmt(night)}`],
+    ['Weekend code', `${pct(wknd / total)} · ${fmt(wknd)}`],
+  ].map(([k, v]) => el('span', {class: 'pill'}, el('span', {class: 'ink-2'}, k), el('b', {}, v))));
+}
+function heatFor(name) { return name ? D.activity.heatmap_by_author[name] : D.activity.heatmap; }
+sel.addEventListener('change', () => { drawHeat(heatFor(sel.value)); drawInsights(heatFor(sel.value)); });
+drawHeat(D.activity.heatmap); drawInsights(D.activity.heatmap);
+
+// ---- timeline ----
+new Chart(document.getElementById('timeline'), {
+  type: 'bar',
+  data: {labels: D.activity.months.map(m => m[0]), datasets: [{data: D.activity.months.map(m => m[1]),
+    backgroundColor: SERIES[0], borderRadius: 4, borderSkipped: 'start', maxBarThickness: 24}]},
+  options: {maintainAspectRatio: false,
+    scales: {x: {grid: {display: false}, border: {color: css('--axis')}, ticks: {maxRotation: 0, autoSkip: true}},
+             y: {grid: {color: css('--grid')}, border: {display: false}, ticks: {precision: 0}}},
+    plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => ` ${fmt(c.raw)} commits`}}}}
+});
+
+// ---- tables: search + sort ----
+function table(id, rows, render, searchId, extraFilter) {
+  const t = document.getElementById(id), body = t.querySelector('tbody'), q = document.getElementById(searchId);
+  let key = null, dir = 1;
+  const draw = () => {
+    const needle = q.value.trim().toLowerCase();
+    let view = rows.filter(r => (!needle || JSON.stringify([r.path, r.owner, r.name, r.email]).toLowerCase().includes(needle))
+                              && (!extraFilter || extraFilter(r)));
+    if (key) {
+      const num = t.querySelector(`th[data-sort="${key}"]`).dataset.type === 'num';
+      view.sort((a, b) => dir * (num ? (+a[key]) - (+b[key]) : String(a[key]).localeCompare(String(b[key]))));
+    }
+    body.replaceChildren(...(view.length ? view.map(render)
+      : [el('tr', {}, el('td', {colspan: 20, class: 'ink-2 text-center py-6'}, 'No matching rows'))]));
+  };
+  t.querySelectorAll('th[data-sort]').forEach(th => th.addEventListener('click', () => {
+    dir = key === th.dataset.sort ? -dir : (th.dataset.type === 'num' ? -1 : 1);
+    key = th.dataset.sort;
+    t.querySelectorAll('th').forEach(x => x.classList.remove('asc', 'desc'));
+    th.classList.add(dir === 1 ? 'asc' : 'desc');
+    draw();
+  }));
+  q.addEventListener('input', draw);
+  draw();
+  return draw;
+}
+const td = (v, cls = '') => el('td', {class: cls}, v);
+const meter = (x, color) => el('span', {class: 'meter', style: 'display:inline-block;width:70px;vertical-align:middle;margin-right:8px'},
+  el('span', {style: `width:${Math.max(2, x * 100)}%;background:${color}`}));
+const ownerCell = r => el('td', {}, el('span', {class: 'flex items-center gap-2'}, swatch(r.owner), r.owner,
+  el('span', {class: 'ink-2 num'}, pct(r.owner_share))));
+
+const maxScore = Math.max(1, ...D.hotspots.map(h => h.score));
+table('hot-table', D.hotspots, h => el('tr', {},
+  td(h.rank, 'num ink-2'), td(h.path, 'path'),
+  el('td', {class: 'num whitespace-nowrap'}, meter(h.score / maxScore, '#e24d8b'), h.score.toFixed(1)),
+  td(fmt(h.commits), 'num'), td(fmt(h.churn), 'num'), td(fmt(h.lines), 'num'), td(h.authors, 'num'),
+  ownerCell(h), td(h.last_change, 'num ink-2')), 'hot-q');
+
+const inactiveOnly = document.getElementById('silo-inactive');
+document.getElementById('silo-count').textContent = `· ${fmt(D.bus_factor.silo_count)} files, ${fmt(D.bus_factor.silo_lines)} lines`;
+const drawSilos = table('silo-table', D.silos, s => el('tr', {},
+  td(s.path, 'path'), td(fmt(s.lines), 'num'),
+  el('td', {}, el('span', {class: 'flex items-center gap-2'}, swatch(s.owner), s.owner)),
+  td(pct(s.owner_share), 'num'), td(fmt(s.commits), 'num'),
+  el('td', {}, s.owner_active
+    ? el('span', {class: 'pill', style: `color:${css('--good')}`}, '✔ active')
+    : el('span', {class: 'pill', style: `color:${css('--critical')}`}, '✖ owner inactive')),
+  td(s.last_change, 'num ink-2')), 'silo-q', s => !inactiveOnly.checked || !s.owner_active);
+inactiveOnly.addEventListener('change', drawSilos);
+
+table('auth-table', D.authors, a => el('tr', {},
+  el('td', {}, el('span', {class: 'flex items-center gap-2'}, swatch(a.name), a.name,
+    a.active ? '' : el('span', {class: 'ink-2 text-xs'}, '(inactive)'))),
+  el('td', {class: 'num whitespace-nowrap'}, meter(a.ownership, colorOf[a.name]), pct(a.ownership)),
+  td(fmt(a.commits), 'num'), td('+' + fmt(a.added), 'num'), td('−' + fmt(a.deleted), 'num'),
+  td(fmt(a.night_commits), 'num'), td(fmt(a.weekend_commits), 'num'),
+  td(a.first_commit, 'num ink-2'), td(a.last_commit, 'num ink-2')), 'auth-q');
+})();
+</script>
+</body>
+</html>
