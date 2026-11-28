@@ -252,6 +252,20 @@ class Launcher:
         self.root.destroy()
 
 
+def create_root(attempts: int = 4) -> tk.Tk:
+    """tk.Tk() with a few retries. On Windows, Tcl's startup occasionally fails to read
+    its own init scripts ("Can't find a usable init.tcl", "couldn't read file
+    auto.tcl") and succeeds on the next try. Seen intermittently on Python 3.13."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return tk.Tk()
+        except tk.TclError:
+            if attempt == attempts:
+                raise
+            time.sleep(0.2 * attempt)
+    raise AssertionError("unreachable")
+
+
 def main() -> int:
     if sys.platform == "win32":  # crisp text on high-DPI screens
         try:
@@ -259,7 +273,7 @@ def main() -> int:
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
         except (AttributeError, OSError):
             pass
-    root = tk.Tk()
+    root = create_root()
     try:
         ttk.Style(root).theme_use("vista" if sys.platform == "win32" else "clam")
     except tk.TclError:

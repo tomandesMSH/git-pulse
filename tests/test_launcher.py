@@ -62,7 +62,7 @@ class LauncherUiTests(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name)
         try:
-            self.root = tk.Tk()
+            self.root = launcher.create_root()
         except tk.TclError as exc:
             self.skipTest(f"no display: {exc}")
         self.root.withdraw()
