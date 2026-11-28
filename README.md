@@ -6,19 +6,84 @@
 - **Minimum závislostí:** `rich` a `jinja2`.
 - **Python 3.11+**
 
-## Rychlý start na Windows (dvojklik)
+## Tutoriál: jak to spustit
 
-| Soubor | Co udělá |
+### 1. Co potřebuješ
+
+- **Python 3.11 nebo novější.** Stáhneš ho z [python.org](https://www.python.org/downloads/). Při instalaci na Windows zaškrtni **„Add python.exe to PATH“**.
+- **Git.** Stáhneš ho z [git-scm.com](https://git-scm.com/downloads).
+
+Jestli obojí máš, ověříš v terminálu (PowerShell nebo cmd):
+
+```powershell
+python --version     # musí ukázat 3.11 nebo vyšší
+git --version
+```
+
+### 2. Stáhni projekt
+
+```powershell
+cd $HOME\Documents\repos
+git clone https://github.com/tomandesMSH/git-pulse.git
+```
+
+Nebo si stáhni ZIP z GitHubu (*Code* → *Download ZIP*) a rozbal ho.
+
+### 3. Spusť to
+
+Vyber si jeden ze tří způsobů. Nic dalšího instalovat nemusíš: při prvním spuštění si `.bat` soubory samy vytvoří prostředí `.venv` a nainstalují závislosti. Trvá to asi půl minuty, další spuštění jsou okamžitá.
+
+#### A) Okno pro jeden repozitář (nejjednodušší)
+
+1. Ve složce projektu dvakrát klikni na **`git-pulse-launcher.bat`**.
+2. Otevře se okno *git-pulse*. Klikni na **Browse…** a vyber složku repozitáře, který chceš analyzovat. Můžeš také vložit cestu do pole *Repository folder* a zmáčknout **Enter**.
+3. Počkej pár sekund. Report se sám otevře v prohlížeči.
+
+Spouštěč si pamatuje poslední repozitáře: příště stačí dvojklik v seznamu *Recent*. Do pole *Exclude* napiš soubory, které se nemají počítat (např. `package-lock.json, *.min.js`). Tlačítko **Reports folder** otevře složku s uloženými reporty (`%LOCALAPPDATA%\git-pulse\reports`).
+
+#### B) Webové GUI se všemi tvými repozitáři
+
+1. Dvakrát klikni na **`git-pulse-gui.bat`**.
+2. Otevře se okno konzole a prohlížeč se seznamem všech repozitářů ve složce, kde je projekt uložený (např. `Documents\repos`).
+3. Klikni na repozitář a zobrazí se jeho report. Odkazem **← All repositories** se vrátíš zpět.
+4. Až skončíš, zavři okno konzole. Tím se server vypne.
+
+Chceš prohledat jinou složku? Spusť ho z terminálu s cestou: `git-pulse-gui.bat D:\work`.
+
+#### C) Terminál
+
+```powershell
+cd $HOME\Documents\repos\git-pulse
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e .
+
+.\.venv\Scripts\git-pulse.exe C:\cesta\k\repozitari          # souhrn v terminálu + git-pulse-report.html
+.\.venv\Scripts\git-pulse.exe serve                           # webové GUI
+```
+
+Pokud si prostředí aktivuješ (`.\.venv\Scripts\Activate.ps1`), stačí psát jen `git-pulse`.
+
+### 4. Zástupce na plochu
+
+Klikni pravým tlačítkem na `git-pulse-launcher.bat` → *Zobrazit další možnosti* → *Odeslat* → *Plocha (vytvořit zástupce)*. Pak spouštíš git-pulse rovnou z plochy.
+
+### 5. Když něco nefunguje
+
+| Problém | Řešení |
 |---|---|
-| `git-pulse-launcher.bat` | Otevře malé okno: vybereš složku libovolného repozitáře (**Browse…** nebo vložíš cestu a dáš Enter) a report se otevře v prohlížeči. Pamatuje si poslední repozitáře (dvojklik v seznamu je znovu otevře) i nastavení exclude. Reporty ukládá do `%LOCALAPPDATA%\git-pulse\reports`. |
-| `git-pulse-gui.bat` | Spustí webové GUI se všemi repozitáři ve složce vedle projektu (např. `Documents\repos`). Okno konzole nech otevřené, jeho zavřením se server vypne. Jiné složky: `git-pulse-gui.bat D:\work`. |
+| `.bat` napíše *Python 3.11+ was not found on PATH* | Nainstaluj Python s volbou „Add python.exe to PATH“, nebo ji doplň přes *Modify* v instalátoru. Pak `.bat` spusť znovu. |
+| Okno spouštěče se neotevře | Smaž složku `.venv` v projektu a spusť `.bat` znovu. Prostředí se vytvoří od začátku. |
+| *Not a git repository* | Vybraná složka není Git repozitář (nemá v sobě `.git`). Vyber kořenovou složku projektu. |
+| PowerShell odmítne `Activate.ps1` | Použij plnou cestu `.\.venv\Scripts\git-pulse.exe`, nebo spouštěj přes `.bat`. |
+| Port 8765 je obsazený | Nic nedělej, server si sám vybere volný port a otevře správnou adresu. |
+| První analýza velkého repozitáře trvá několik sekund | Je to normální: Git musí spočítat všechny diffy. Další běhy načítají z cache v `.git/git-pulse-cache.json` a trvají zlomek sekundy. |
+| Report v prohlížeči je bez grafů | Report načítá Tailwind a Chart.js z internetu, takže potřebuje připojení. |
 
-Při prvním spuštění si oba soubory samy vytvoří `.venv` a nainstalují závislosti. Potřebují jen Python 3.11+ v `PATH`. Zástupce na plochu vytvoříš pravým tlačítkem na `.bat` → *Odeslat* → *Plocha (vytvořit zástupce)*.
-
-## Instalace
+## Instalace pro vývoj
 
 ```bash
-pip install -e .            # nebo: pip install -e ".[dev]" (včetně pytest)
+pip install -e ".[dev]"      # včetně pytest
+pytest -q
 ```
 
 Kromě `git-pulse` se nainstaluje i `git-pulse-launcher`, tedy desktopový launcher bez okna konzole.
