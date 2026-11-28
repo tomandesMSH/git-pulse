@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>git-pulse</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --surface-2: #222222;
+    --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --axis: #474747;
+    --border: rgba(255,255,255,0.10); --accent: #338ced; --good: #0aac23;
+  }
+  body { background: var(--page); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+  .ink-2 { color: var(--ink-2); }
+  .num { font-variant-numeric: tabular-nums; }
+  .field { background: var(--page); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px;
+           font-size: 13px; color: var(--ink); outline: none; width: 100%; }
+  .field:focus { border-color: var(--accent); }
+  label.lbl { font-size: 12px; color: var(--ink-2); display: block; margin-bottom: 4px; }
+  .btn { background: var(--accent); color: #fff; border-radius: 8px; padding: 7px 14px; font-size: 13px; font-weight: 600; }
+  .btn:hover { filter: brightness(1.1); }
+  .repo { display: grid; grid-template-columns: 1fr auto auto; gap: 16px; align-items: center; width: 100%;
+          text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--grid); }
+  .repo:hover, .repo:focus-visible { background: var(--surface-2); outline: none; }
+  .path { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12px; }
+  .tag { font-size: 11px; border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; color: var(--ink-2); }
+  #busy { position: fixed; inset: 0; background: rgba(11,11,11,.8); display: none; align-items: center;
+          justify-content: center; z-index: 50; }
+  .spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--grid); border-top-color: var(--accent);
+             animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+</style>
+</head>
+<body class="min-h-screen">
+<main class="max-w-5xl mx-auto px-5 py-8 space-y-6">
+  <header class="flex items-end justify-between gap-4">
+    <div>
+      <h1 class="text-3xl font-semibold tracking-tight">git-pulse</h1>
+      <p class="text-sm ink-2 mt-1">Pick a repository to see who owns the code, where the hotspots are and when the team works.</p>
+    </div>
+    <div class="text-xs ink-2">v{{ version }}</div>
+  </header>
+
+  <section class="card p-5">
+    <h2 class="font-semibold">Analysis settings</h2>
+    <p class="text-xs ink-2 mt-0.5">Used for every repo you open. Remembered in this browser.</p>
+    <form id="settings" class="grid grid-cols-1 md:grid-cols-6 gap-4 mt-4" autocomplete="off">
+      <div class="md:col-span-3">
+        <label class="lbl" for="exclude">Exclude (globs, comma-separated)</label>
+        <input class="field path" id="exclude" name="exclude">
+      </div>
+      <div>
+        <label class="lbl" for="rev">Branch / revision</label>
+        <input class="field path" id="rev" name="rev" placeholder="HEAD">
+      </div>
+      <div>
+        <label class="lbl" for="half_life">Half-life (days)</label>
+        <input class="field num" id="half_life" name="half_life" type="number" min="1" step="1">
+      </div>
+      <div>
+        <label class="lbl" for="ownership">Ownership by</label>
+        <select class="field" id="ownership" name="ownership">
+          <option value="lines">changed lines</option>
+          <option value="commits">commits</option>
+        </select>
+      </div>
+    </form>
+  </section>
+
+  <section class="card p-5">
+    <h2 class="font-semibold">Open by path</h2>
+    <form id="by-path" class="flex gap-3 mt-3">
+      <input class="field path" id="path" placeholder="C:\path\to\repo  or  /home/me/code/project" required>
+      <button class="btn whitespace-nowrap" type="submit">Analyze</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="p-5 pb-3 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="font-semibold">Repositories <span class="ink-2 font-normal" id="count"></span></h2>
+        <p class="text-xs ink-2 mt-0.5">Found in <span class="path">{{ roots | join(", ") }}</span></p>
+      </div>
+      <input class="field" style="width:260px" id="filter" placeholder="Filter repositories…">
+    </div>
+    <div id="list" class="border-t" style="border-color:var(--grid)">
+      <div class="p-5 ink-2 text-sm flex items-center gap-3"><span class="spinner" style="width:16px;height:16px;border-width:2px"></span> Scanning folders…</div>
+    </div>
+  </section>
+
+  <footer class="text-xs ink-2 text-center pb-6">
+    First analysis of a big repo takes a few seconds (git has to compute every diff); later ones load from cache.
+  </footer>
+</main>
+
+<div id="busy">
+  <div class="card p-6 flex items-center gap-4">
+    <span class="spinner"></span>
+    <div><div class="font-semibold" id="busy-title">Analyzing…</div>
+      <div class="text-xs ink-2 mt-1" id="busy-sub"></div></div>
+  </div>
+</div>
+
+<script>
+(() => {
+const DEFAULTS = {exclude: 'package-lock.json, yarn.lock, pnpm-lock.yaml, composer.lock, *.min.js', rev: '', half_life: '365', ownership: 'lines'};
+const KEY = 'git-pulse-settings';
+const form = document.getElementById('settings');
+const saved = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(KEY) || '{}'));
+for (const [k, v] of Object.entries(saved)) if (form.elements[k]) form.elements[k].value = v;
+form.addEventListener('input', () => localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(new FormData(form)))));
+
+const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls;
+  for (const k of kids) e.append(k instanceof Node ? k : document.createTextNode(String(k))); return e; };
+
+function open(path, name, commits, cached) {
+  const p = new URLSearchParams({repo: path});
+  for (const [k, v] of new FormData(form)) if (String(v).trim()) p.set(k, String(v).trim());
+  document.getElementById('busy-title').textContent = `Analyzing ${name}…`;
+  document.getElementById('busy-sub').textContent = cached ? 'Loading from cache'
+    : commits > 2000 ? `${commits.toLocaleString('en-US')} commits, first run takes a few seconds` : '';
+  document.getElementById('busy').style.display = 'flex';
+  location.href = '/report?' + p.toString();
+}
+// coming back via the browser's back button restores this page from cache: hide the overlay
+addEventListener('pageshow', () => document.getElementById('busy').style.display = 'none');
+
+document.getElementById('by-path').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = document.getElementById('path').value.trim();
+  if (v) open(v, v.split(/[\\/]/).filter(Boolean).pop() || v, 0, false);
+});
+
+let repos = [];
+const list = document.getElementById('list'), filter = document.getElementById('filter');
+function draw() {
+  const q = filter.value.trim().toLowerCase();
+  const view = repos.filter(r => !q || (r.name + ' ' + r.path).toLowerCase().includes(q));
+  document.getElementById('count').textContent = `· ${repos.length}`;
+  if (!view.length) { list.replaceChildren(el('div', 'p-5 ink-2 text-sm', repos.length ? 'No repository matches the filter.' : 'No git repositories found in these folders.')); return; }
+  list.replaceChildren(...view.map(r => {
+    const b = el('button', 'repo',
+      el('div', 'min-w-0', el('div', 'font-medium truncate', r.name), el('div', 'path ink-2 truncate', r.path)),
+      r.cached ? el('span', 'tag', 'cached') : el('span', ''),
+      el('div', 'text-right text-sm num', el('div', '', `${r.commits.toLocaleString('en-US')} commits`),
+        el('div', 'text-xs ink-2', r.last_commit ? `last ${r.last_commit}` : '')));
+    b.type = 'button';
+    b.addEventListener('click', () => open(r.path, r.name, r.commits, r.cached));
+    return b;
+  }));
+}
+filter.addEventListener('input', draw);
+fetch('/api/repos').then(r => r.json()).then(d => { repos = d.repos; draw(); })
+  .catch(err => list.replaceChildren(el('div', 'p-5 text-sm', 'Could not list repositories: ' + err)));
+})();
+</script>
+</body>
+</html>

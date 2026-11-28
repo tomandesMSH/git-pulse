@@ -12,7 +12,23 @@
 pip install -e .            # nebo: pip install -e ".[dev]" (včetně pytest)
 ```
 
-## Použití
+## Webové GUI
+
+```bash
+git-pulse serve                          # prohledá aktuální složku a její nadřazenou
+git-pulse serve ~/code ~/work --port 9000
+```
+
+Spustí lokální server na `http://127.0.0.1:8765` a otevře prohlížeč. V GUI:
+
+- **seznam repozitářů** nalezených v zadaných složkách (do hloubky 2, bez `node_modules`, `vendor` apod.), seřazený podle poslední aktivity, s vyhledáváním, počtem commitů a příznakem `cached`,
+- **otevření libovolné cesty** zadané ručně,
+- **nastavení analýzy** (exclude, větev, half-life, základ vlastnictví), které si prohlížeč pamatuje,
+- **report** stejný jako v HTML souboru, navíc s lištou „All repositories“ a tlačítkem „Re-analyze“.
+
+Server používá jen standardní knihovnu (`http.server`), poslouchá pouze na `127.0.0.1` a odmítá požadavky s cizí hlavičkou `Host`, takže se k němu jiný web nedostane ani přes DNS rebinding. Když je port obsazený, vybere si volný. Zastavuje se `Ctrl+C`.
+
+## Použití v terminálu
 
 ```bash
 git-pulse ~/code/muj-projekt
@@ -108,7 +124,9 @@ git_pulse/
   analysis.py        # všechny metriky (čisté funkce)
   render_terminal.py # rich výstup
   render_html.py     # jinja2 → single-file HTML
-  templates/report.html.j2
+  pipeline.py        # repo → report (sdílí CLI i GUI)
+  server.py          # git-pulse serve (webové GUI)
+  templates/         # report, GUI a chybová stránka
   cli.py, __main__.py
 tests/
 ```

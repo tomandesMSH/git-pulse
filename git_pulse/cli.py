@@ -1,20 +1,22 @@
-"""Command-line entry point: `git-pulse <repo>` or `python -m git_pulse <repo>`."""
+"""Command-line entry point.
+
+  git-pulse <repo> [options]     analyze one repo (terminal + HTML report)
+  git-pulse serve [options]      local web UI: pick a repo, see its report
+"""
 
 from __future__ import annotations
 
 import argparse
 import json
 import sys
-import time
 from pathlib import Path
 
 from rich.console import Console
 
 from . import __version__
-from .analysis import Options, analyze
-from .cache import load_commits
-from .identity import merge_identities
-from .gitlog import Excluder, GitError, ensure_repo, read_head_files
+from .analysis import Options
+from .gitlog import GitError
+from .pipeline import EmptyHistory, RunConfig, run
 
 DEFAULT_REPORT = "git-pulse-report.html"
 
@@ -22,7 +24,8 @@ DEFAULT_REPORT = "git-pulse-report.html"
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="git-pulse",
-        description="Git Repo Visualizer & Bus Factor Analyzer.",
+        description="Git Repo Visualizer & Bus Factor Analyzer. "
+                    "Run `git-pulse serve` for the web UI.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     p.add_argument("repo", nargs="?", default=".", help="path to a local git repository")
@@ -48,41 +51,51 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def build_serve_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="git-pulse serve",
+        description="Local web UI: lists git repos under the given folders and shows their reports.",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    p.add_argument("roots", nargs="*", metavar="FOLDER",
+                   help="folders to scan for repos (default: current folder and its parent)")
+    p.add_argument("--port", type=int, default=8765, help="port on 127.0.0.1 (falls back to a free one if busy)")
+    p.add_argument("--no-browser", action="store_true", help="don't open the browser automatically")
+    return p
+
+
+def serve_main(argv: list[str]) -> int:
+    args = build_serve_parser().parse_args(argv)
+    from .server import serve
+    roots = [Path(r) for r in args.roots] or [Path.cwd(), Path.cwd().parent]
+    return serve(roots, port=args.port, open_browser=not args.no_browser)
+
+
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "serve" and not Path("serve").is_dir():
+        return serve_main(argv[1:])
+
     args = build_parser().parse_args(argv)
     console = Console(stderr=args.json == "-")
 
-    patterns = [pat for chunk in args.exclude for pat in chunk.split(",")]
-    excluder = Excluder(patterns)
-
-    t0 = time.perf_counter()
+    opts = Options(half_life_days=args.half_life, ownership_mode=args.ownership,
+                   silo_threshold=args.silo_threshold, top_n=args.top)
+    cfg = RunConfig(Path(args.repo), args.rev, args.exclude, opts,
+                    use_cache=not args.no_cache, merge_authors=not args.no_merge_authors)
     try:
-        root = ensure_repo(Path(args.repo).resolve())
-        commits, cache_status = load_commits(root, args.rev, excluder, use_cache=not args.no_cache)
-        head = {f for f in read_head_files(root, args.rev) if not excluder(f)}
+        report = run(cfg)
     except GitError as exc:
         console.print(f"[bold red]error:[/] {exc}")
         return 2
-    if not commits:
+    except EmptyHistory:
         console.print("[yellow]No non-merge commits found.[/]")
         return 1
-    t_git = time.perf_counter() - t0
-    merged = {} if args.no_merge_authors else merge_identities(commits)
-
-    opts = Options(half_life_days=args.half_life, ownership_mode=args.ownership,
-                   silo_threshold=args.silo_threshold, top_n=args.top)
-    report = analyze(commits, head, opts)
-    elapsed = time.perf_counter() - t0
-    report["meta"] = {
-        "repo": root.name, "path": str(root), "rev": args.rev, "exclude": excluder.patterns,
-        "version": __version__, "generated_at": time.strftime("%Y-%m-%d %H:%M"),
-        "elapsed_s": round(elapsed, 3), "git_s": round(t_git, 3), "cache": cache_status,
-        "merged_authors": merged,
-    }
+    meta = report["meta"]
 
     if not args.quiet:
         from .render_terminal import render
-        render(report, root.name, console)
+        render(report, meta["repo"], console)
 
     if args.json:
         payload = json.dumps(report, indent=2, ensure_ascii=False)
@@ -97,8 +110,8 @@ def main(argv: list[str] | None = None) -> int:
         out = write_report(report, Path(args.html))
         console.print(f"[bold green]HTML report:[/] {out.resolve()}")
 
-    console.print(f"[grey50]Analyzed {len(commits):,} commits in {elapsed:.2f}s "
-                  f"(history {t_git:.2f}s, cache: {cache_status}).[/]")
+    console.print(f"[grey50]Analyzed {report['overview']['commits']:,} commits in {meta['elapsed_s']:.2f}s "
+                  f"(history {meta['git_s']:.2f}s, cache: {meta['cache']}).[/]")
     return 0
 
 

@@ -9,6 +9,8 @@ Excludes are applied after loading, so changing --exclude never invalidates it.
 from __future__ import annotations
 
 import json
+import os
+import threading
 from pathlib import Path
 
 from .gitlog import Commit, Excluder, FileChange, _run_git, GitError, read_commits
@@ -74,10 +76,13 @@ def load_commits(repo: Path, rev: str, exclude: Excluder, use_cache: bool = True
         commits = read_commits(repo, tip)
         status = "miss"
 
+    # write-then-rename so a concurrent reader never sees a half-written file
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     try:
-        path.write_text(json.dumps({"version": CACHE_VERSION, "tip": tip,
-                                    "commits": [_encode(c) for c in commits]}, separators=(",", ":")),
-                        encoding="utf-8")
+        tmp.write_text(json.dumps({"version": CACHE_VERSION, "tip": tip,
+                                   "commits": [_encode(c) for c in commits]}, separators=(",", ":")),
+                       encoding="utf-8")
+        os.replace(tmp, path)
     except OSError:
-        pass  # read-only repo: just skip caching
+        tmp.unlink(missing_ok=True)  # read-only repo or file locked: just skip caching
     return apply_exclude(commits, exclude), status

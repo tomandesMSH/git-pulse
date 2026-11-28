@@ -46,6 +46,17 @@
 </head>
 <body class="min-h-screen">
 <div id="tip"></div>
+{% if served %}
+<nav class="sticky top-0 z-40" style="background:rgba(11,11,11,.85);backdrop-filter:blur(8px);border-bottom:1px solid var(--border)">
+  <div class="max-w-7xl mx-auto px-5 py-2.5 flex items-center justify-between gap-4 text-sm">
+    <a href="/" style="color:#338ced">← All repositories</a>
+    <div class="flex items-center gap-4">
+      <span class="ink-2 path truncate" style="max-width:50vw">{{ meta.path }}</span>
+      <button type="button" onclick="location.reload()" class="pill" style="cursor:pointer">Re-analyze</button>
+    </div>
+  </div>
+</nav>
+{% endif %}
 <main class="max-w-7xl mx-auto px-5 py-8 space-y-6">
 
   <header class="flex flex-wrap items-end justify-between gap-4">
