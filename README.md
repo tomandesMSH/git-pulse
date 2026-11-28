@@ -6,11 +6,22 @@
 - **Minimum závislostí:** `rich` a `jinja2`.
 - **Python 3.11+**
 
+## Rychlý start na Windows (dvojklik)
+
+| Soubor | Co udělá |
+|---|---|
+| `git-pulse-launcher.bat` | Otevře malé okno: vybereš složku libovolného repozitáře (**Browse…** nebo vložíš cestu a dáš Enter) a report se otevře v prohlížeči. Pamatuje si poslední repozitáře (dvojklik v seznamu je znovu otevře) i nastavení exclude. Reporty ukládá do `%LOCALAPPDATA%\git-pulse\reports`. |
+| `git-pulse-gui.bat` | Spustí webové GUI se všemi repozitáři ve složce vedle projektu (např. `Documents\repos`). Okno konzole nech otevřené, jeho zavřením se server vypne. Jiné složky: `git-pulse-gui.bat D:\work`. |
+
+Při prvním spuštění si oba soubory samy vytvoří `.venv` a nainstalují závislosti. Potřebují jen Python 3.11+ v `PATH`. Zástupce na plochu vytvoříš pravým tlačítkem na `.bat` → *Odeslat* → *Plocha (vytvořit zástupce)*.
+
 ## Instalace
 
 ```bash
 pip install -e .            # nebo: pip install -e ".[dev]" (včetně pytest)
 ```
+
+Kromě `git-pulse` se nainstaluje i `git-pulse-launcher`, tedy desktopový launcher bez okna konzole.
 
 ## Webové GUI
 
@@ -126,6 +137,7 @@ git_pulse/
   render_html.py     # jinja2 → single-file HTML
   pipeline.py        # repo → report (sdílí CLI i GUI)
   server.py          # git-pulse serve (webové GUI)
+  launcher.py        # desktopový launcher (Tkinter)
   templates/         # report, GUI a chybová stránka
   cli.py, __main__.py
 tests/
